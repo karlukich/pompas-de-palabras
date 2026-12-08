@@ -1,7 +1,7 @@
 // node test.js: el banco cumple tamaño, tildes y no tiene ambigüedades sin marcar; los niveles 1-300 de los tres modos
 // (y el sin fin y el diario) son válidos, sin palabras que encajen en dos grupos, sin repetidas, y el bot los gana.
 const E = require('./engine.js');
-let fails = 0, count = 0, worst = 0, worstAt = '';
+let maxB = 0, bots = 0, stuck = 0, fails = 0, count = 0, worst = 0, worstAt = '';
 const chk = (c, m) => { if (!c) { fails++; if (fails < 60) console.log('FALLO', m) } };
 const { cats, byId } = E.bank(), ids = new Set(cats.map(c => c.id));
 
@@ -41,7 +41,7 @@ for (const a of cats) for (const b of cats) {
 
 // ---------- niveles ----------
 function valid(st, tag) {
-  count++;
+  count++; maxB = Math.max(maxB, st.bubbles.length);
   const lv = st.cats.map(c => byId[c.id]);
   chk(new Set(lv.map(i => cats[i].fam)).size === lv.length, 'familias distintas ' + tag);
   const all = st.cats.flatMap(c => c.words.map(E.norm));
@@ -59,6 +59,9 @@ function valid(st, tag) {
   chk(st.bubbles.length === all.length && st.bubbles.every(b => b.words.length === 1), 'una pompa por palabra ' + tag);
   const min = st.cats.reduce((s, c) => s + c.words.length - 1, 0);
   chk(st.min === min && E.solve(st) === min && st.moves > min, `el bot gana dentro de los movimientos ${tag} (${st.min}/${st.moves})`);
+  // solo se ve lo que cabe; siempre hay una pareja a la vista; y bots que eligen parejas al azar tampoco se atascan
+  chk(st.vis.length === Math.min(st.cap, st.bubbles.length) && E.hint(st), 'a la vista: CAP pompas con alguna pareja ' + tag);
+  for (let k = 0; k < 3; k++) { bots++; if (!E.randomBot(st, E.rng(count * 7 + k))) { stuck++; chk(false, 'bot al azar atascado ' + tag) } }
   if (st.spec.locks) chk(st.bubbles.some(b => b.lock > 0), 'pompas bloqueadas ' + tag);
   if (st.spec.herrings) chk(st.cats.filter(c => c.herring && cats[byId[c.id]].words.find(x => x.w === c.herring).looks.some(id => st.cats.some(o => o.id === id))).length >= st.spec.herrings, 'pistas falsas ' + tag);
 }
@@ -81,15 +84,19 @@ chk(E.levelSpec(300, 'facil').groups >= 8 && E.levelSpec(300, 'facil').groups <=
   const r = E.merge(s, a, b); chk(r.wrong && s.used === 1 && !s.bubbles[a].gone, 'unión equivocada: gasta un movimiento');
   const j = s.bubbles.findIndex((x, k) => k > 0 && x.cat === s.bubbles[0].cat), r2 = E.merge(s, 0, j);
   chk(r2.merged && r2.count === 2 && r2.size === 4 && s.bubbles[0].gone && s.bubbles[j].words.length === 2, 'unión buena: pompa de 2/4');
-  chk(s.order.includes(0) && (E.compact(s), !s.order.includes(0)), 'el hueco se queda hasta recolocar') }
+}
+// cola: con un nivel grande solo se ven CAP pompas; al unir, cae una de la cola
+{ const s = E.makeLevel(150, 'medio', 150 * 7919), n0 = s.queue.length, p = E.hint(s);
+  chk(s.vis.length === E.CAP && n0 === s.bubbles.length - E.CAP && s.queue.every(q => !E.canPick(s, q)), 'cola: CAP a la vista y el resto esperando');
+  const r = E.merge(s, p[0], p[1]); chk(r.added.length >= 1 && s.queue.length === n0 - r.added.length && r.added.every(q => s.vis.includes(q)), 'al unir cae una pompa de la cola') }
 { const s = E.makeLevel(1, 'facil', 7919); let r; const k = s.bubbles.findIndex(x => x.cat !== s.bubbles[0].cat);
   while (!(r = E.merge(s, 0, k)).lose); chk(E.left(s) < E.need(s) && E.left(s) === E.need(s) - 1, 'sin movimientos para acabar se pierde') }
 { const s = E.makeLevel(1, 'facil', 7919), ids0 = s.bubbles.map((_, i) => i).filter(i => s.bubbles[i].cat === s.bubbles[0].cat); let r;
   for (let n = 1; n < ids0.length; n++) r = E.merge(s, ids0[n - 1], ids0[n]);
   chk(r.complete && s.done.length === 1 && ids0.every(i => s.bubbles[i].gone), 'grupo completo: estalla') }
 { const s = E.makeLevel(1, 'facil', 7919), p = E.hint(s); chk(p && s.bubbles[p[0]].cat === s.bubbles[p[1]].cat, 'bombilla: dos del mismo grupo');
-  const c = E.reveal(s); chk(c != null && s.shown.includes(c), 'brújula: un nombre'); const before = s.order.join();
-  E.reshuffle(s, E.rng(5)); chk(s.order.slice().sort((a, b) => a - b).join() === s.bubbles.map((_, i) => i).join() && s.order.join() !== before, 'remover: mismo conjunto, otro orden') }
+  const c = E.reveal(s); chk(c != null && s.shown.includes(c), 'brújula: un nombre'); const before = s.vis.join();
+  E.reshuffle(s, E.rng(5)); chk(s.vis.slice().sort((a, b) => a - b).join() === before.split(',').map(Number).sort((a, b) => a - b).join() && s.vis.join() !== before, 'remover: las mismas pompas, otro orden') }
 
 // ---------- una regla nueva por mundo ----------
 const lv = (l, m = 'facil') => E.makeLevel(l, m, l * 7919), W = w => Array.from({ length: 30 }, (_, i) => lv(w * 30 + 1 + i));
@@ -117,5 +124,6 @@ const fam = {}; cats.forEach(c => fam[c.fam] = (fam[c.fam] || 0) + 1);
 console.log(`banco: ${cats.length} categorías, ${cats.reduce((a, c) => a + c.words.length, 0)} palabras, ${E.bank().herrings.length} pistas falsas marcadas, ${accented} con tilde/eñe`);
 console.log('familias:', Object.entries(fam).map(([k, v]) => k + ' ' + v).join(', '));
 for (const m of MODES) console.log(m.padEnd(8), Array.from({ length: 10 }, (_, w) => { const p = E.levelSpec(w * 30 + 15, m); return `${p.groups}g≤${p.maxSize}${p.locks ? 'b' + p.locks : ''}${p.herrings ? 'f' + p.herrings : ''}` }).join(' '));
+console.log(`bots al azar (solo ven las pompas a la vista): ${bots} partidas, ${stuck} atascos · más pompas en un nivel: ${maxB}`);
 console.log(`pelusa: ${lint} sin marcar · ${count} niveles válidos y ganados por el bot · fallos: ${fails} · generación más lenta: ${worst}ms (${worstAt})`);
 process.exit(fails ? 1 : 0);

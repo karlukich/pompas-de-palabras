@@ -33,11 +33,20 @@ H.play(91); { const s = st(), i = s.bubbles.findIndex(b => b.lock > 0), n = s.bu
 // las tres ayudas: bombilla (botón de la barra), remover y brújula (en el tablero); gastan carga y se guardan por jugador
 H.play(5); { const h0 = { ...helps() }, s = st();
   H.click('bAction'); chk(helps().b === h0.b - 1 && String(H.$('hints').textContent) === String(h0.b - 1), 'bombilla gasta una');
-  const before = s.order.join(); helpBtn('s'); chk(helps().s === h0.s - 1 && s.order.join() !== before, 'remover cambia el orden');
+  const before = s.vis.join(); helpBtn('s'); chk(helps().s === h0.s - 1 && s.vis.join() !== before && s.vis.every(i => H.GAME.pos()[i]), 'remover: vuelven a caer en otro orden');
   helpBtn('c'); chk(helps().c === h0.c - 1 && s.shown.length === 1, 'brújula enseña un nombre');
   chk(JSON.parse(H.store['pompas.p.Ana.helps']).c === h0.c - 1, 'ayudas guardadas');
   helpBtn('c'); helpBtn('c'); chk(helps().c === 0 && s.shown.length === h0.c, 'sin cargas no hace nada');
   playSolution(); chk(H.ended() && helps().c === 2 && helps().b === 3, 'ganar rellena las ayudas') }
+// cola y caída: en un nivel grande solo se ven CAP pompas; al unir, cae otra desde arriba y la cabecera cuenta las que esperan
+H.play(300); { const s = st(), cap = H.eval('CAP'), n0 = s.queue.length, P = H.GAME.pos(), fw = 350, fh = 458;
+  chk(s.vis.length === cap && n0 > 0 && H.$('meter').innerHTML.includes('+' + n0), `cola: ${cap} a la vista y +${n0} esperando`);
+  chk(s.vis.every(i => P[i] && P[i].y + P[i].r <= fh + .5 && P[i].y - P[i].r > -2 && P[i].x - P[i].r >= -.5 && P[i].x + P[i].r <= fw + .5), 'las pompas reposan dentro del tablero');
+  const p = H.eval('hint(GAME.dbg())'); tap(p[0]); tap(p[1]);
+  const fresh = s.vis.filter(i => !s.bubbles[i].gone).length;
+  chk(s.queue.length < n0 && fresh === cap && H.$('meter').innerHTML.includes('+' + s.queue.length) && s.vis.every(i => H.GAME.pos()[i]), 'al unir cae una de la cola');
+  chk(!H.GAME.pos()[p[0]], 'la pompa unida sale de la física');
+  playSolution(); chk(H.ended() && !/movimientos/.test(H.endTitle()), 'nivel grande ganado viendo solo lo que cabe') }
 // reto diario (nivel 140 en modo medio) y medallas (la del juego, a una unión de conseguirla)
 H.store['pompas.p.Ana.stats'] = JSON.stringify({ merges: 499 });
 H.play(10, true); chk(st().cats.length === H.eval("levelSpec(140, 'medio').groups"), 'el diario usa el nivel 140 en Medio'); playSolution();

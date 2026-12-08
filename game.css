@@ -18,15 +18,14 @@ button.pp-help { flex: none; width: 48px; min-height: 48px; height: 48px; paddin
   background: color-mix(in srgb, var(--btn) 88%, transparent); box-shadow: 0 3px 0 var(--btn-edge) }
 button.pp-help i { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; border-radius: 999px; background: var(--gold);
   color: #3B1F3F; font: 800 12px/20px 'Baloo 2', sans-serif; font-style: normal; text-align: center }
-.pp-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain }
-.pp-sky { position: relative; width: 100% }
+.pp-field { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: manipulation } /* tablero fijo: sin barra de desplazamiento */
 button.pp-b { position: absolute; left: 0; top: 0; width: var(--d); height: var(--d); min-height: 0; padding: 0; border-radius: 50%;
   background: none; box-shadow: none; display: grid; place-items: center; align-content: center; gap: 0; color: #fff;
-  transition: transform .38s cubic-bezier(.3, 1.4, .5, 1), width .3s, height .3s, opacity .3s; -webkit-tap-highlight-color: transparent;
+  transition: width .3s, height .3s, opacity .3s; will-change: transform; /* la posición la mueve la física en cada fotograma */ -webkit-tap-highlight-color: transparent;
   filter: drop-shadow(0 4px 6px rgba(60, 20, 80, .22)) }
 .pp-art { position: absolute; inset: 0; width: 100% !important; height: 100% !important; stroke: none !important; pointer-events: none }
 .pp-tint { fill: var(--tint); fill-opacity: .42 }
-.pp-w, .pp-c, .pp-n { position: relative; max-width: 80%; text-align: center; line-height: 1.1; color: #fff; overflow-wrap: anywhere; hyphens: manual;
+.pp-w, .pp-c, .pp-n { position: relative; max-width: 84%; text-align: center; line-height: 1.1; color: #fff; overflow-wrap: normal; hyphens: none;
   font-family: 'Nunito', system-ui, sans-serif; font-weight: 900;
   text-shadow: 1px 1px 0 #3A1D52, -1px 1px 0 #3A1D52, 1px -1px 0 #3A1D52, -1px -1px 0 #3A1D52, 0 1px 0 #3A1D52, 0 -1px 0 #3A1D52, 1px 0 0 #3A1D52, -1px 0 0 #3A1D52, 0 2px 4px rgba(0, 0, 0, .35) }
 .pp-c { font: 900 15px/1.1 'Baloo 2', sans-serif; margin-bottom: 2px }
@@ -39,7 +38,7 @@ button.pp-b { position: absolute; left: 0; top: 0; width: var(--d); height: var(
 .pp-b.lock .pp-art { filter: blur(.4px) grayscale(.4) }
 .pp-b.wob { animation: ppWob .5s ease-in-out }
 @keyframes ppWob { 20% { rotate: -9deg; scale: 1.06 } 45% { rotate: 7deg; scale: .96 } 70% { rotate: -4deg } 100% { rotate: 0deg; scale: 1 } }
-.pp-b.gone { opacity: 0; pointer-events: none }
+.pp-b.gone { opacity: 0; scale: .3; pointer-events: none; transition: transform .3s ease-in, opacity .3s, scale .3s }
 .pp-b.popped { animation: ppPop .42s ease-out forwards; pointer-events: none }
 @keyframes ppPop { 40% { scale: 1.25; opacity: 1 } 100% { scale: 1.6; opacity: 0 } }
 .pp-spark { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; pointer-events: none; animation: ppSpark .7s ease-out forwards }
@@ -48,4 +47,4 @@ button.pp-b { position: absolute; left: 0; top: 0; width: var(--d); height: var(
   background: var(--btn); color: var(--ink); font: 800 18px 'Baloo 2', sans-serif; white-space: nowrap; box-shadow: 0 4px 12px var(--shadow) }
 .pp-toast.show { animation: ppToast 1.6s ease-out }
 @keyframes ppToast { 0% { opacity: 0; translate: -50% 10px } 15%, 75% { opacity: 1; translate: -50% 0 } 100% { opacity: 0; translate: -50% -14px } }
-@media (prefers-reduced-motion: reduce) { button.pp-b { transition: none } .pp-b.hint { animation: none; filter: drop-shadow(0 0 10px #FFE38A) } }
+@media (prefers-reduced-motion: reduce) { button.pp-b, .pp-b.gone { transition: none } .pp-b.hint { animation: none; filter: drop-shadow(0 0 10px #FFE38A) } }
