@@ -52,5 +52,5 @@ H.store['pompas.p.Ana.stats'] = JSON.stringify({ merges: 499 });
 H.play(10, true); chk(st().cats.length === H.eval("levelSpec(140, 'medio').groups"), 'el diario usa el nivel 140 en Medio'); playSolution();
 chk(JSON.parse(H.store['pompas.p.Ana.days']).length === 1, 'racha diaria');
 const medals = JSON.parse(H.store['pompas.p.Ana.medals']); chk(medals.includes('first') && medals.includes('w1') && medals.includes('u500'), 'medallas: ' + medals);
-chk(Object.keys(H.store).every(k => k.startsWith('pompas.')), 'solo claves pompas.*');
+chk(Object.keys(H.store).every(k => (k.startsWith('pompas.') || k === 'juegos.current')), 'solo claves pompas.*');
 console.log(`fallos: ${fails}`); process.exit(fails ? 1 : 0);

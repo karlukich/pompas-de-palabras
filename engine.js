@@ -21,8 +21,9 @@ function bank() {
     const [id, name, dif, fam, list, rule] = line.split('|');
     const words = list.split(',').map(s => { const [w, ...m] = s.trim().split(/(?=[~^])/);
       return { w: w.trim(), also: m.filter(x => x[0] === '~').map(x => x.slice(1).trim()), looks: m.filter(x => x[0] === '^').map(x => x.slice(1).trim()) } });
-    return { id, name, dif: +dif, fam, words, keys: new Set(words.map(x => norm(x.w))), rule: rule ? new RegExp(rule) : null };
+    return { i: 0, id, name, dif: +dif, fam, words, keys: new Set(words.map(x => norm(x.w))), rule: rule ? new RegExp(rule) : null };
   });
+  cats.forEach((c, i) => c.i = i);
   const byId = Object.fromEntries(cats.map((c, i) => [c.id, i]));
   const herrings = [];
   cats.forEach((c, a) => c.words.forEach((x, k) => x.looks.forEach(id => herrings.push({ a, k, b: byId[id] }))));
@@ -32,9 +33,17 @@ function bank() {
 const plain = w => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const ruleFits = (o, w) => !!o.rule && (o.rule.test(w.toLowerCase()) || o.rule.test(plain(w)));
 // palabras de la categoría c que pueden salir junto a las categorías ids sin encajar en dos
+// (máscara de bits por pareja de categorías: qué palabras de a no pueden salir junto a b; se calcula una vez)
+const MASK = new Map();
+function mask(a, b) {
+  const key = a * 4096 + b; if (MASK.has(key)) return MASK.get(key);
+  const { cats } = bank(), o = cats[b];
+  const m = cats[a].words.reduce((m, x, k) => x.also.includes(o.id) || o.keys.has(norm(x.w)) || ruleFits(o, x.w) ? m | 1 << k : m, 0);
+  MASK.set(key, m); return m;
+}
 function allowed(c, ids) {
-  const { cats } = bank(), others = ids.map(i => cats[i]).filter(o => o !== c);
-  return c.words.filter(x => !x.also.some(id => others.some(o => o.id === id)) && !others.some(o => o.keys.has(norm(x.w)) || ruleFits(o, x.w)));
+  let m = 0; for (const i of ids) if (i !== c.i) m |= mask(c.i, i);
+  return c.words.filter((_, k) => !(m >> k & 1));
 }
 
 // ---------- reglas (las mismas funciones usa la interfaz) ----------
@@ -101,30 +110,40 @@ function randomBot(st0, r) {
 function init(st) { st.bubbles.forEach(b => b.vis = false); st.queue = st.bubbles.map((_, i) => i); st.vis = []; refill(st); return st }
 
 // ---------- generador ----------
-function generate(p, seed) {
-  const { cats, herrings } = bank();
+// Elige las categorías y palabras de un nivel. hist = { cat: {índice: nivel en que salió}, word: {palabra: nivel} }:
+// primero las que hace más tiempo que no salen, para que no se repitan en niveles cercanos.
+function pickCats(p, r, hist) {
+  const { cats, herrings } = bank(), chosen = [], size = {}, forced = {};
+  const pool = cats.map((_, i) => i).filter(i => cats[i].dif <= p.dmax), jit = {};
+  pool.forEach(i => jit[i] = r());
+  const age = i => (hist.cat[i] ?? -1e9) + jit[i] * .5, wage = w => hist.word[w] ?? -1e9; // el azar solo desempata
+  const sizeFor = () => p.minSize + Math.floor(r() * (p.maxSize - p.minSize + 1));
+  // se puede añadir si su familia no está y todas las elegidas conservan palabras de sobra
+  const fits = (add, sz) => { const ids = [...chosen, ...add];
+    return add.every(i => i in jit && !chosen.includes(i)) && new Set(ids.map(i => cats[i].fam)).size === ids.length &&
+      ids.every(i => allowed(cats[i], ids).length >= (size[i] || sz[i])) &&
+      Object.entries(forced).every(([i, w]) => allowed(cats[i], ids).includes(w)) };
+  for (const h of herrings.filter(h => h.a in jit && h.b in jit).sort((x, y) => Math.max(age(x.a), age(x.b)) - Math.max(age(y.a), age(y.b)))) {
+    if (Object.keys(forced).length >= p.herrings) break;
+    if (forced[h.a] || chosen.length + 2 > p.groups) continue;
+    const add = [h.a, h.b].filter(i => !chosen.includes(i)), sz = Object.fromEntries(add.map(i => [i, sizeFor()]));
+    if (!chosen.includes(h.a) && !add.length) continue;
+    if (fits(add, sz) && allowed(cats[h.a], [...chosen, ...add]).includes(cats[h.a].words[h.k])) {
+      add.forEach(i => { chosen.push(i); size[i] = sz[i] }); forced[h.a] = cats[h.a].words[h.k] }
+  }
+  for (const i of pool.slice().sort((x, y) => age(x) - age(y))) { if (chosen.length >= p.groups) break; const sz = { [i]: sizeFor() }; if (fits([i], sz)) { chosen.push(i); size[i] = sz[i] } }
+  if (chosen.length < p.groups || Object.keys(forced).length < p.herrings) return null;
+  const ids = chosen.slice();
+  return ids.map(i => { const ok = shuffle(allowed(cats[i], ids), r).sort((x, y) => wage(x.w) - wage(y.w)), f = forced[i];
+    const pick = (f ? [f, ...ok.filter(x => x !== f)] : ok).slice(0, size[i]);
+    return { id: cats[i].id, name: cats[i].name, words: shuffle(pick.map(x => x.w), r), herring: f ? f.w : null } });
+}
+const remember = (hist, level, k) => level.forEach(c => { hist.cat[bank().byId[c.id]] = k; c.words.forEach(w => hist.word[w] = k) });
+
+function generate(p, seed, hist = { cat: {}, word: {} }) {
   for (let tries = 0; tries < 60; tries++) {
-    const r = rng(seed * 31 + tries * 7919), chosen = [], size = {}, forced = {};
-    const pool = cats.map((_, i) => i).filter(i => cats[i].dif <= p.dmax);
-    const sizeFor = () => p.minSize + Math.floor(r() * (p.maxSize - p.minSize + 1));
-    // se puede añadir si su familia no está y todas las elegidas conservan palabras de sobra
-    const fits = (add, sz) => { const ids = [...chosen, ...add];
-      return add.every(i => pool.includes(i) && !chosen.includes(i)) && new Set(ids.map(i => cats[i].fam)).size === ids.length &&
-        ids.every(i => allowed(cats[i], ids).length >= (size[i] || sz[i])) &&
-        Object.entries(forced).every(([i, w]) => allowed(cats[i], ids).includes(w)) };
-    for (const h of shuffle(herrings.slice(), r)) {
-      if (Object.keys(forced).length >= p.herrings) break;
-      if (forced[h.a] || chosen.length + 2 > p.groups) continue;
-      const add = [h.a, h.b].filter(i => !chosen.includes(i)), sz = Object.fromEntries(add.map(i => [i, sizeFor()]));
-      if (!chosen.includes(h.a) && !add.length) continue;
-      if (fits(add, sz) && allowed(cats[h.a], [...chosen, ...add]).includes(cats[h.a].words[h.k])) {
-        add.forEach(i => { chosen.push(i); size[i] = sz[i] }); forced[h.a] = cats[h.a].words[h.k] }
-    }
-    for (const i of shuffle(pool.slice(), r)) { if (chosen.length >= p.groups) break; const sz = { [i]: sizeFor() }; if (fits([i], sz)) { chosen.push(i); size[i] = sz[i] } }
-    if (chosen.length < p.groups || Object.keys(forced).length < p.herrings) continue;
-    const ids = chosen.slice(), level = ids.map(i => { const ok = shuffle(allowed(cats[i], ids), r), f = forced[i];
-      const pick = (f ? [f, ...ok.filter(x => x !== f)] : ok).slice(0, size[i]);
-      return { id: cats[i].id, name: cats[i].name, words: shuffle(pick.map(x => x.w), r), herring: f ? f.w : null } });
+    const r = rng(seed * 31 + tries * 7919), level = pickCats(p, r, hist);
+    if (!level) continue;
     shuffle(level, r);
     const bubbles = shuffle(level.flatMap((c, k) => c.words.map(w => ({ cat: k, words: [w], lock: 0, gone: false }))), r);
     const st = init({ cats: level, bubbles, cap: p.cap, vis: [], queue: [], shown: [], done: [], used: 0, wrong: 0, moves: 1e9 });
@@ -160,5 +179,39 @@ function levelSpec(l, mode = 'facil') {
     locks: locksOn ? Math.min(6, 2 + Math.floor(d / 60)) : 0, lockMax: has('chains') ? 6 : 3,
     slack: M.slack * (has('tight') ? .6 : 1), extra: Math.max(2, M.extra - (has('tight') ? 2 : 0)), world: w, boss };
 }
-function makeLevel(l, mode, seed) { const p = levelSpec(l, mode), st = generate(p, seed); st.spec = p; return st }
-if (typeof module !== 'undefined') module.exports = { rng, shuffle, norm, ruleFits, bank, allowed, canPick, alive, clone, merge, won, left, need, refill, randomBot, init, CAP, hint, reveal, reshuffle, solve, generate, levelSpec, makeLevel, WORLD_LEN, MECH_AT, MODE_TUNE };
+
+// ---------- reparto sin repeticiones cercanas ----------
+// El nivel l repasa (solo la elección de categorías, sin resolver) los niveles anteriores para saber qué ha salido hace
+// poco: en la historia (1-300) desde el nivel 1, guardado en PICKS para no repetir el trabajo; en el sin fin, desde el
+// principio de su tramo de 30. Cada tramo arranca con un historial inventado sacado de una cinta fija de categorías, que
+// avanza lo que gastaron los anteriores. El diario hace lo mismo con tramos de 365 días (el salto cae a primeros de julio).
+let BELT = null; const PICKS = {}, DAY_BLOCK = 365;
+const belt = () => BELT || (BELT = shuffle(bank().cats.map((_, i) => i), rng(2024)));
+function seedHist(off) {
+  const b = belt(), n = b.length, hist = { cat: {}, word: {} };
+  b.forEach((c, k) => hist.cat[c] = -1 - (((k - Math.round(off)) % n) + n) % n);
+  return hist;
+}
+const poolSize = dmax => bank().cats.filter(c => c.dif <= dmax).length;
+const dayNum = s => Math.round(Date.UTC(Math.floor(s / 1e4), Math.floor(s / 100) % 100 - 1, s % 100) / 864e5);
+const dateSeed = n => { const d = new Date(n * 864e5); return d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate() };
+function pastPicks(l, mode, daily, seed) {
+  const n = belt().length;
+  if (daily) {
+    const day = dayNum(seed), d0 = day - (day + 165) % DAY_BLOCK, p = levelSpec(l, mode);
+    const hist = seedHist(-d0 * p.groups * n / poolSize(p.dmax));
+    for (let k = d0; k < day; k++) { const lv = pickCats(p, rng(dateSeed(k) * 31), hist); if (lv) remember(hist, lv, k) }
+    return hist;
+  }
+  const story = l <= 10 * WORLD_LEN, l0 = story ? 1 : l - (l - 1) % WORLD_LEN; let off = 0;
+  for (let k = 1; k < l0; k++) { const p = levelSpec(k, mode); off -= p.groups * n / poolSize(p.dmax) }
+  const hist = seedHist(off), memo = story ? PICKS[mode] || (PICKS[mode] = []) : [];
+  for (let k = l0; k < l; k++) {
+    if (memo[k] === undefined) memo[k] = pickCats(levelSpec(k, mode), rng(k * 7919 * 31), hist);
+    if (memo[k]) remember(hist, memo[k], k);
+  }
+  return hist;
+}
+// seed: la del armazón (nivel × 7919, o la fecha AAAAMMDD en el diario)
+function makeLevel(l, mode, seed, daily) { const p = levelSpec(l, mode), st = generate(p, seed, pastPicks(l, mode, daily, seed)); st.spec = p; return st }
+if (typeof module !== 'undefined') module.exports = { rng, shuffle, norm, ruleFits, bank, allowed, canPick, alive, clone, merge, won, left, need, refill, randomBot, init, CAP, hint, reveal, reshuffle, solve, pickCats, generate, levelSpec, pastPicks, makeLevel, WORLD_LEN, MECH_AT, MODE_TUNE };

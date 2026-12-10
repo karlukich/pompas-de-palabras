@@ -94,7 +94,7 @@ function label(i, D) {
 }
 function ariaOf(i) {
   const b = st.bubbles[i], cat = st.cats[b.cat];
-  return b.lock > 0 ? `Pompa empañada: se abre tras ${b.lock} ${b.lock === 1 ? 'unión' : 'uniones'}` : b.words.length > 1 ? `Grupo de ${b.words.length} de ${cat.words.length}: ${b.words.join(', ')}` : b.words[0];
+  return b.lock > 0 ? `Pompa empañada: se abre tras ${b.lock} ${b.lock === 1 ? 'unión buena' : 'uniones buenas'}` : b.words.length > 1 ? `Grupo de ${b.words.length} de ${cat.words.length}: ${b.words.join(', ')}` : b.words[0];
 }
 function render() {
   for (const i of st.vis) {
@@ -136,7 +136,7 @@ function retire(i, cls, to) {
 function tap(i) {
   const b = st.bubbles[i];
   if (S.done || !b || b.gone || !b.vis || !still(i)) return;
-  if (b.lock > 0) { S.sfx('bump'); S.buzz(20); wobble([i]); return S.tip(`Esta pompa se abre tras ${b.lock} ${b.lock === 1 ? 'unión' : 'uniones'} más.`) }
+  if (b.lock > 0) { S.sfx('bump'); S.buzz(20); wobble([i]); return S.tip(`Esta pompa se abre tras ${b.lock} ${b.lock === 1 ? 'unión buena' : 'uniones buenas'} más. Une otras primero.`) }
   if (sel < 0 || sel === i) { sel = sel === i ? -1 : i; S.sfx(sel < 0 ? 'soft' : 'tap'); S.buzz(6); return render() }
   join(sel, i);
 }
@@ -156,9 +156,9 @@ function join(a, b) {
     const spare = st.moves - st.min, stars = !st.wrong && !usedHelp ? 3 : st.wrong <= spare / 2 ? 2 : 1;
     if (!st.wrong) S.stat('clean');
     helps = { day: today(), ...HELP_MAX }; saveHelps(); // ganar rellena las ayudas
-    return S.end(true, { stars, sub: st.wrong ? `${st.wrong} ${st.wrong === 1 ? 'intento fallido' : 'intentos fallidos'}. Te sobraron ${st.moves - st.used} movimientos.` : '¡Sin un solo fallo!' });
+    return S.end(true, { stars, sub: st.wrong ? `${st.wrong} ${st.wrong === 1 ? 'intento fallido' : 'intentos fallidos'}. Te sobraron ${st.moves - st.used} movimientos.` : usedHelp ? '¡Sin un solo fallo! Sin usar ayudas habrían sido tres estrellas.' : '¡Sin un solo fallo!' });
   }
-  if (r.lose) S.end(false, { why: 'moves', title: '¡Sin movimientos!', sub: 'No quedan movimientos para unir lo que falta. Fíjate bien antes de juntar dos pompas.' });
+  if (r.lose) S.end(false, { why: 'moves', title: '¡Sin movimientos!', sub: 'No quedan movimientos para unir lo que falta. Cada fallo gasta uno: si dudas, usa la bombilla o la brújula.' });
 }
 // ayudas: bombilla (botón de la barra), remover y brújula (botones del tablero)
 function help(h) {
@@ -193,7 +193,7 @@ return {
   ],
   introSprite: c => `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="${c}" fill-opacity=".45" stroke="#fff" stroke-width="2"/><path d="M10 17 a11 11 0 0 1 7 -7" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`,
   build(ctx) {
-    run++; st = makeLevel(ctx.level, ctx.mode, ctx.seed); sel = -1; hl = []; usedHelp = false; els = {}; helps = loadHelps();
+    run++; st = makeLevel(ctx.level, ctx.mode, ctx.seed, ctx.daily); sel = -1; hl = []; usedHelp = false; els = {}; helps = loadHelps();
     view = { w: ctx.width > 100 ? ctx.width : 360, h: ctx.height > 100 ? ctx.height : 520 };
     ctx.el.innerHTML = '';
     root = document.createElement('div'); root.className = 'pp'; ctx.el.appendChild(root);
@@ -205,7 +205,8 @@ return {
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => st && kick()).observe(field); // si el tablero cambia de alto, la pila se recoloca
     root.addEventListener('click', e => { const t = e.target.closest('[data-i],[data-h]'); if (!t) return; t.dataset.h ? help(t.dataset.h) : tap(+t.dataset.i) });
     tints = S.skin().colors; render(); hud();
-    return {};
+    // en Difícil las pistas falsas llegan en el nivel 6, mucho antes que en la historia: se avisa al aparecer
+    return !ctx.daily && st.spec.herrings && ctx.level >= 6 && ctx.level <= 8 ? { tip: 'En Difícil hay pistas falsas: alguna palabra parece de otro grupo y no lo es.' } : {};
   },
   action: () => help('b'), dbg: () => st, helps: () => helps, pos: () => P,
   skin(k) { tints = k.colors; for (const i in els) els[i].style.setProperty('--tint', tints[(i * 5) % tints.length]) },

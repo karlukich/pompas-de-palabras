@@ -74,6 +74,12 @@ const MODES = ['facil', 'medio', 'dificil'];
 for (const mode of MODES) for (let l = 1; l <= 300; l++) make(l, mode, l * 7919, `${mode} ${l}`);
 for (const mode of MODES) for (const l of [301, 317, 330, 360, 450, 999, 2000, 5000]) make(l, mode, l * 7919, `${mode} ${l}`);
 for (let k = 0; k < 30; k++) make(140, 'medio', 20260101 + k * 37, 'diario ' + k); // el diario usa la fecha como semilla
+// nada de repetir categoría en niveles cercanos: 1-300 de cada modo y 60 retos diarios seguidos
+const gap = (list, tag) => { const last = {}; let min = 1e9;
+  list.forEach((ids, k) => ids.forEach(id => { if (id in last) min = Math.min(min, k - last[id]); last[id] = k })); chk(min > 8, `${tag}: categoría repetida a ${min} niveles`); return min };
+const gaps = MODES.map(m => gap(Array.from({ length: 300 }, (_, i) => E.makeLevel(i + 1, m, (i + 1) * 7919).cats.map(c => c.id)), m));
+{ const d = new Date(2026, 11, 1), days = []; for (let k = 0; k < 60; k++) { days.push(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()); d.setDate(d.getDate() + 1) }
+  gaps.push(gap(days.map(s => E.makeLevel(140, 'medio', s, true).cats.map(c => c.id)), 'diario')) }
 for (const mode of MODES) for (let l = 1; l <= 5; l++) { const s = E.makeLevel(l, mode, l * 7919); chk(s.cats.length === 3 && s.cats.every(c => c.words.length === 4), `niveles 1-5: 3 grupos de 4 (${mode} ${l})`) }
 for (const l of [1, 77, 140, 299]) chk(JSON.stringify(E.makeLevel(l, 'medio', l * 7919)) === JSON.stringify(E.makeLevel(l, 'medio', l * 7919)), 'determinista ' + l);
 for (const m of MODES) for (let w = 0; w < 10; w++) { const b = (w + 1) * 30; chk(E.levelSpec(b, m).groups >= E.levelSpec(b - 1, m).groups, `el jefe no es más pequeño ${m} ${b}`) }
@@ -124,6 +130,7 @@ const fam = {}; cats.forEach(c => fam[c.fam] = (fam[c.fam] || 0) + 1);
 console.log(`banco: ${cats.length} categorías, ${cats.reduce((a, c) => a + c.words.length, 0)} palabras, ${E.bank().herrings.length} pistas falsas marcadas, ${accented} con tilde/eñe`);
 console.log('familias:', Object.entries(fam).map(([k, v]) => k + ' ' + v).join(', '));
 for (const m of MODES) console.log(m.padEnd(8), Array.from({ length: 10 }, (_, w) => { const p = E.levelSpec(w * 30 + 15, m); return `${p.groups}g≤${p.maxSize}${p.locks ? 'b' + p.locks : ''}${p.herrings ? 'f' + p.herrings : ''}` }).join(' '));
+console.log(`categoría repetida como pronto a (fácil, medio, difícil, diario): ${gaps.join(', ')} niveles`);
 console.log(`bots al azar (solo ven las pompas a la vista): ${bots} partidas, ${stuck} atascos · más pompas en un nivel: ${maxB}`);
 console.log(`pelusa: ${lint} sin marcar · ${count} niveles válidos y ganados por el bot · fallos: ${fails} · generación más lenta: ${worst}ms (${worstAt})`);
 process.exit(fails ? 1 : 0);
