@@ -29,7 +29,7 @@ chk(H.endTitle() === '¡Sin movimientos!' && st().used <= st().moves, 'perder si
 H.play(91); { const s = st(), i = s.bubbles.findIndex(b => b.lock > 0), n = s.bubbles[i].lock; tap(i);
   chk(i >= 0 && !s.bubbles[i].gone && s.used === 0, 'empañada no se coge');
   let merges = 0; while (s.bubbles[i].lock > 0) { const p = H.eval('hint(GAME.dbg())'); tap(p[0]); tap(p[1]); merges++ }
-  chk(merges === n && H.eval(`canPick(GAME.dbg(), ${i})`), 'se desempaña tras N uniones'); playSolution(); chk(H.ended() && /Superado|bien|Perfecto|Mundo/.test(H.endTitle()), 'nivel con empañadas ganado') }
+  chk(merges === n && H.eval(`canPick(GAME.dbg(), ${i})`), 'se desempaña tras N uniones'); playSolution(); chk(H.ended() && /Superado|Conseguido|Hecho|Lo lograste|bien|Bien|Genial|Perfecto|Impecable|De diez|Bordado|Fantástico|Mundo/.test(H.endTitle()), 'nivel con empañadas ganado') }
 // las tres ayudas: bombilla (botón de la barra), remover y brújula (en el tablero); gastan carga y se guardan por jugador
 H.play(5); { const h0 = { ...helps() }, s = st();
   H.click('bAction'); chk(helps().b === h0.b - 1 && String(H.$('hints').textContent) === String(h0.b - 1), 'bombilla gasta una');
